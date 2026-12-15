@@ -2,7 +2,8 @@
 // Two near-identical painted pictures sit side by side. Click either
 // picture where they differ: a ring marks the find on BOTH panels, the
 // REMAINING counter drops, and the combo climbs. Wrong clicks cost time.
-// Six scenes, hints, stars, a countdown and synthesized chimes.
+// Eight scenes, 11-12 differences each, hints, stars, combos, a daily
+// challenge with a day streak, a level map and synthesized chimes.
 
 import { LEVELS, differencePoint } from "./level-catalog.js";
 import { paintScenePanel } from "./scene-painter.js";
@@ -44,7 +45,10 @@ const game = {
   particles: [],
   crosshair: null,
   unlocked: 1,
-  stars: [0, 0, 0, 0, 0, 0],
+  stars: LEVELS.map(() => 0),
+  streak: 0,
+  lastDailyDay: "",
+  dailyMode: false,
   winStars: 0,
   timeBonus: 0,
   lastTickSecond: -1,
@@ -58,8 +62,14 @@ function loadProgress() {
     const raw = localStorage.getItem("twinlight-harbor-progress");
     if (!raw) return;
     const saved = JSON.parse(raw);
-    if (Array.isArray(saved.stars)) game.stars = saved.stars.slice(0, 6);
-    if (typeof saved.unlocked === "number") game.unlocked = Math.min(6, Math.max(1, saved.unlocked));
+    if (Array.isArray(saved.stars)) {
+      game.stars = LEVELS.map((level, i) => Math.min(3, Math.max(0, saved.stars[i] || 0)));
+    }
+    if (typeof saved.unlocked === "number") {
+      game.unlocked = Math.min(LEVELS.length, Math.max(1, saved.unlocked));
+    }
+    if (typeof saved.streak === "number") game.streak = Math.max(0, saved.streak);
+    if (typeof saved.lastDailyDay === "string") game.lastDailyDay = saved.lastDailyDay;
   } catch (err) {
     // Progress is a bonus; the game plays fine without storage.
   }
@@ -69,7 +79,12 @@ function saveProgress() {
   try {
     localStorage.setItem(
       "twinlight-harbor-progress",
-      JSON.stringify({ stars: game.stars, unlocked: game.unlocked }),
+      JSON.stringify({
+        stars: game.stars,
+        unlocked: game.unlocked,
+        streak: game.streak,
+        lastDailyDay: game.lastDailyDay,
+      }),
     );
   } catch (err) {
     // Ignore storage failures (private mode, blocked cookies).
@@ -84,8 +99,34 @@ function remainingCount() {
   return currentLevel().differences.length - game.found.size;
 }
 
-function startLevel(index) {
+function totalStars() {
+  return game.stars.reduce((sum, n) => sum + n, 0);
+}
+
+// The daily challenge picks one scene deterministically from the date,
+// so every player hunts the same picture on the same day.
+function dailyLevelIndex(date = new Date()) {
+  const dayNumber = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  return ((dayNumber % LEVELS.length) + LEVELS.length) % LEVELS.length;
+}
+
+function todayKey(date = new Date()) {
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+function dailyDoneToday() {
+  return game.lastDailyDay === todayKey();
+}
+
+function startDaily() {
+  startLevel(dailyLevelIndex(), true);
+  game.message = `Daily challenge: ${currentLevel().name} — clear it to grow your streak!`;
+  playClickTick();
+}
+
+function startLevel(index, daily = false) {
   game.levelIndex = index;
+  game.dailyMode = daily;
   game.screen = "playing";
   game.found = new Set();
   game.combo = 0;
@@ -155,7 +196,14 @@ function finishLevel() {
   if (game.secondsLeft > currentLevel().seconds * 0.35 && game.mistakes <= 4) stars += 1;
   game.winStars = Math.min(3, stars);
   game.stars[game.levelIndex] = Math.max(game.stars[game.levelIndex], game.winStars);
-  game.unlocked = Math.max(game.unlocked, Math.min(6, game.levelIndex + 2));
+  game.unlocked = Math.max(game.unlocked, Math.min(LEVELS.length, game.levelIndex + 2));
+  if (game.dailyMode && !dailyDoneToday()) {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    game.streak = game.lastDailyDay === todayKey(yesterday) ? game.streak + 1 : 1;
+    game.lastDailyDay = todayKey();
+    game.score += 500;
+  }
   saveProgress();
   game.screen = "win";
   game.message = "Every difference found!";
@@ -243,12 +291,14 @@ function drawHudPill(x, w, label, value, accent) {
 
 function drawTopHud(now) {
   roundedRect(12, 10, 1256, 88, 18, "rgba(10,18,40,0.92)");
-  drawText("TWINLIGHT HARBOR", 30, 36, 27, "#ffd166");
-  drawText(`SPOT THE DIFFERENCE · ${currentLevel().name.toUpperCase()}`, 30, 68, 14, "#cfe3ff");
+  drawText("TWINLIGHT HARBOR", 30, 34, 27, "#ffd166");
+  const modeTag = game.dailyMode ? "DAILY CHALLENGE · " : "";
+  drawText(`${modeTag}${currentLevel().name.toUpperCase()}`, 30, 62, 15, "#cfe3ff");
+  drawText(`★ ${totalStars()}/${LEVELS.length * 3}   🔥 ${game.streak} DAY STREAK`, 30, 84, 14, "#ffd166");
   const level = currentLevel();
   let x = 372;
   const pills = [
-    [`LEVEL`, `${game.levelIndex + 1}/6`, 96, false],
+    [`LEVEL`, `${game.levelIndex + 1}/${LEVELS.length}`, 96, false],
     [`FOUND`, `${game.found.size}/${level.differences.length}`, 108, false],
     [`REMAINING`, `${remainingCount()}`, 138, true],
     [`TIME`, formatTime(game.secondsLeft), 104, false],
@@ -261,6 +311,12 @@ function drawTopHud(now) {
     drawHudPill(x, w, label, value, accent || (danger && Math.floor(now / 300) % 2 === 0));
     x += w + 10;
   }
+  // Found-progress bar under the pills: fills green as differences fall.
+  const barX = 372;
+  const barW = x - 10 - barX;
+  roundedRect(barX, 88, barW, 8, 4, "rgba(255,255,255,0.16)");
+  const frac = level.differences.length ? game.found.size / level.differences.length : 0;
+  if (frac > 0) roundedRect(barX, 88, Math.max(10, barW * frac), 8, 4, "#06d6a0");
 }
 
 function drawFoundMarkers(now) {
@@ -405,22 +461,25 @@ function addButton(x, y, w, h, label, action, fill = "#2a9d8f", textColour = "#f
 
 function drawBottomBar() {
   roundedRect(12, 706, 1256, 84, 18, "rgba(10,18,40,0.92)");
-  addButton(28, 724, 168, 48, `💡 HINT (${game.hintsLeft})`, useHint, game.hintsLeft > 0 ? "#e2703a" : "#5a6478");
-  addButton(208, 724, 150, 48, "☰ LEVELS", () => { game.screen = "levels"; playClickTick(); }, "#4361ee");
-  addButton(370, 724, 158, 48, "↻ RESTART", () => { startLevel(game.levelIndex); playClickTick(); }, "#6a4c93");
-  drawText(game.message, 548, 736, 20, "#ffffff");
+  addButton(28, 724, 150, 48, `💡 HINT (${game.hintsLeft})`, useHint, game.hintsLeft > 0 ? "#e2703a" : "#5a6478");
+  addButton(188, 724, 140, 48, "☰ LEVELS", () => { game.screen = "levels"; playClickTick(); }, "#4361ee");
+  addButton(338, 724, 150, 48, dailyDoneToday() ? "📅 DAILY ✓" : "📅 DAILY", startDaily, "#06a37c");
+  addButton(498, 724, 140, 48, "↻ RESTART", () => { startLevel(game.levelIndex, game.dailyMode); playClickTick(); }, "#6a4c93");
+  drawText(game.message, 656, 736, 19, "#ffffff");
   const level = currentLevel();
   for (let i = 0; i < level.differences.length; i++) {
     ctx.fillStyle = game.found.has(i) ? "#06d6a0" : "rgba(255,255,255,0.28)";
     ctx.beginPath();
-    ctx.arc(560 + i * 30, 766, 10, 0, Math.PI * 2);
+    ctx.arc(668 + i * 28, 766, 10, 0, Math.PI * 2);
     ctx.fill();
-    if (game.found.has(i)) drawText("✓", 560 + i * 30, 767, 13, "#07332a", "center");
+    if (game.found.has(i)) drawText("✓", 668 + i * 28, 767, 13, "#07332a", "center");
   }
   if (game.combo >= 2) {
-    drawText(`COMBO x${game.combo} 🔥`, 560 + level.differences.length * 30 + 18, 766, 19, "#ffd166");
+    drawText(`COMBO x${game.combo} 🔥`, 668 + level.differences.length * 28 + 14, 766, 19, "#ffd166");
   }
-  drawText("H = hint · Arrows + Enter = mark", 1252, 736, 15, "#9fb6dd", "right", "normal");
+  if (game.combo < 2) {
+    drawText("H = hint · D = daily · Esc = levels", 1252, 766, 15, "#9fb6dd", "right", "normal");
+  }
 }
 
 function drawStars(cx, cy, earned, size) {
@@ -445,36 +504,61 @@ function drawStars(cx, cy, earned, size) {
 
 function drawLevelSelect() {
   drawBackground();
-  drawText("TWINLIGHT HARBOR", 640, 66, 44, "#ffd166", "center");
-  drawText("Spot the difference in six painted scenes — click either picture to mark a find.", 640, 108, 20, "#cfe3ff", "center", "normal");
+  drawText("TWINLIGHT HARBOR", 640, 52, 42, "#ffd166", "center");
+  drawText(
+    `Eight painted scenes · 11-12 differences each · ★ ${totalStars()}/${LEVELS.length * 3} earned · 🔥 ${game.streak} day streak`,
+    640, 90, 19, "#cfe3ff", "center", "normal",
+  );
+  // Daily challenge banner: today's scene, streak reward, one tap in.
+  const daily = LEVELS[dailyLevelIndex()];
+  roundedRect(286, 108, 708, 52, 16, dailyDoneToday() ? "#14532d" : "#e2703a");
+  drawText(
+    dailyDoneToday()
+      ? `📅 DAILY DONE ✓ — ${daily.name} cleared · streak 🔥 ${game.streak}`
+      : `📅 DAILY CHALLENGE: ${daily.name.toUpperCase()} — clear it for +500 and your streak!`,
+    640, 135, 19, "#ffffff", "center",
+  );
+  buttons.push({ x: 286, y: 108, w: 708, h: 52, action: startDaily });
   LEVELS.forEach((level, i) => {
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    const x = 86 + col * 382;
-    const y = 142 + row * 282;
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const x = 36 + col * 308;
+    const y = 176 + row * 262;
     const locked = i + 1 > game.unlocked;
-    roundedRect(x, y, 346, 252, 18, locked ? "#26304d" : "#ffffff");
+    const isDaily = i === dailyLevelIndex();
+    roundedRect(x, y, 288, 238, 18, locked ? "#26304d" : "#ffffff");
+    if (isDaily) {
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 288, 238, 18);
+      ctx.stroke();
+    }
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x + 10, y + 10, 326, 158, 12);
+    ctx.roundRect(x + 9, y + 9, 270, 142, 12);
     ctx.clip();
-    paintScenePanel(ctx, level, "left", x + 10, y + 10, 326, 158);
+    paintScenePanel(ctx, level, "left", x + 9, y + 9, 270, 142);
     if (locked) {
       ctx.fillStyle = "rgba(10,16,36,0.62)";
-      ctx.fillRect(x + 10, y + 10, 326, 158);
+      ctx.fillRect(x + 9, y + 9, 270, 142);
     }
     ctx.restore();
-    drawText(`LEVEL ${i + 1} · ${level.name.toUpperCase()}`, x + 18, y + 192, 19, locked ? "#8ea3c8" : "#14213d");
+    if (isDaily) {
+      roundedRect(x + 16, y + 16, 92, 28, 14, "#e2703a");
+      drawText("📅 DAILY", x + 62, y + 31, 15, "#ffffff", "center");
+    }
+    drawText(`LEVEL ${i + 1} · ${level.name.toUpperCase()}`, x + 16, y + 176, 17, locked ? "#8ea3c8" : "#14213d");
     drawText(
-      locked ? "🔒 Locked" : `${level.differences.length} differences · ${formatTime(level.seconds)} on the clock`,
-      x + 18, y + 222, 16, locked ? "#8ea3c8" : "#4a5a7a", "left", "normal",
+      locked ? "🔒 Locked" : `${level.differences.length} differences · ${formatTime(level.seconds)}`,
+      x + 16, y + 204, 15, locked ? "#8ea3c8" : "#4a5a7a", "left", "normal",
     );
-    drawStars(x + 292, y + 222, game.stars[i], 13);
+    drawStars(x + 238, y + 204, game.stars[i], 12);
     if (!locked) {
-      buttons.push({ x, y, w: 346, h: 252, action: () => { startLevel(i); playClickTick(); } });
+      buttons.push({ x, y, w: 288, h: 238, action: () => { startLevel(i); playClickTick(); } });
     }
   });
-  drawText("Wrong clicks cost 5 seconds · hints pulse an amber ring · combos multiply your score", 640, 736, 18, "#9fb6dd", "center", "normal");
+  drawText("Wrong clicks cost 5 seconds · hints pulse an amber ring · combos multiply your score · D = daily", 640, 736, 17, "#9fb6dd", "center", "normal");
 }
 
 function drawEndCard(isWin) {
@@ -495,6 +579,9 @@ function drawEndCard(isWin) {
     drawText(`${currentLevel().name} — all ${currentLevel().differences.length} differences found`, 640, y + 100, 19, "#cfe3ff", "center", "normal");
     drawStars(640, y + 162, game.winStars, 36);
     drawText(`TIME BONUS +${game.timeBonus}   ·   BEST COMBO x${game.bestCombo}`, 640, y + 224, 19, "#ffffff", "center");
+    if (game.dailyMode) {
+      drawText(`📅 DAILY CLEARED +500 · 🔥 ${game.streak} DAY STREAK`, 640, y + 286, 19, "#ffd166", "center");
+    }
     drawText(`SCORE ${game.score}   ·   MISTAKES ${game.mistakes}   ·   TIME LEFT ${formatTime(game.secondsLeft)}`, 640, y + 256, 19, "#9fb6dd", "center");
   } else {
     drawText("TIME'S UP!", 640, y + 58, 42, "#ef476f", "center");
@@ -584,9 +671,10 @@ canvas.addEventListener("pointerdown", (event) => {
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (key === "h") useHint();
-  else if (key === "r" && game.screen !== "levels") startLevel(game.levelIndex);
+  else if (key === "d") startDaily();
+  else if (key === "r" && game.screen !== "levels") startLevel(game.levelIndex, game.dailyMode);
   else if (key === "escape") game.screen = "levels";
-  else if (key >= "1" && key <= "6") {
+  else if (key >= "1" && key <= "8") {
     const index = Number(key) - 1;
     if (index + 1 <= game.unlocked) startLevel(index);
   } else if (key.startsWith("arrow")) {
@@ -619,41 +707,50 @@ fitCanvasToWindow();
 function poseForScreenshot() {
   if (!shotMode) return;
   if (shotMode === "cover") {
-    startLevel(0);
-    game.found = new Set([0, 3, 5]);
-    game.score = 1450;
-    game.combo = 3;
-    game.bestCombo = 3;
+    startLevel(0, true);
+    game.found = new Set([0, 1, 3, 5, 6, 7, 9]);
+    game.score = 2850;
+    game.combo = 7;
+    game.bestCombo = 7;
     game.mistakes = 1;
     game.hintsLeft = 2;
-    game.secondsLeft = 102;
-    game.message = "Found it! +150 · combo x3 · 5 still hiding…";
+    game.secondsLeft = 96;
+    game.streak = 5;
+    game.stars = [3, 2, 3, 1, 0, 0, 0, 0];
+    game.unlocked = 5;
+    game.message = "Found it! +250 · combo x7 · 4 still hiding…";
   } else if (shotMode === "levels") {
-    game.unlocked = 4;
-    game.stars = [3, 2, 3, 0, 0, 0];
+    game.unlocked = 7;
+    game.stars = [3, 2, 3, 3, 2, 1, 0, 0];
+    game.streak = 5;
     game.screen = "levels";
-    game.score = 4200;
+    game.score = 9200;
   } else if (shotMode === "hint") {
-    startLevel(2);
-    game.found = new Set([2, 4]);
-    game.score = 980;
-    game.combo = 2;
+    startLevel(6);
+    game.found = new Set([2, 4, 6, 7]);
+    game.score = 1680;
+    game.combo = 4;
+    game.bestCombo = 4;
     game.mistakes = 2;
     game.hintsLeft = 1;
-    game.secondsLeft = 74;
-    game.hintDiff = 0;
+    game.secondsLeft = 88;
+    game.streak = 5;
+    game.stars = [3, 2, 3, 3, 2, 1, 0, 0];
+    game.hintDiff = 5;
     game.message = "Hint: follow the pulsing amber ring!";
   } else if (shotMode === "win") {
-    startLevel(4);
+    startLevel(7, true);
     game.found = new Set(currentLevel().differences.map((d, i) => i));
-    game.score = 2860;
-    game.combo = 9;
-    game.bestCombo = 9;
+    game.score = 4860;
+    game.combo = 12;
+    game.bestCombo = 12;
     game.mistakes = 1;
     game.hintsLeft = 2;
-    game.secondsLeft = 63;
-    game.timeBonus = 315;
+    game.secondsLeft = 71;
+    game.timeBonus = 355;
     game.winStars = 3;
+    game.streak = 6;
+    game.stars = [3, 2, 3, 3, 2, 1, 3, 3];
     game.screen = "win";
     game.message = "Every difference found!";
   }

@@ -107,6 +107,55 @@ function paintBackdrop(ctx, level) {
     ctx.lineTo(600, 548);
     ctx.stroke();
   }
+  // Festive bunting strung across every sky: two sagging garlands of
+  // bright pennants, identical in both twins, for poster density.
+  const pennants = ["#ef476f", "#ffd166", "#06d6a0", "#4361ee", "#ff9770", "#c77dff"];
+  for (const [baseY, sag] of [[26, 44], [64, 36]]) {
+    ctx.strokeStyle = "rgba(20,26,48,0.45)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = 0; x <= 600; x += 20) {
+      const y = baseY + Math.sin((x / 600) * Math.PI) * sag;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const x = 26 + i * 50;
+      const y = baseY + Math.sin((x / 600) * Math.PI) * sag;
+      triangle(ctx, x - 13, y, x + 13, y, x, y + 30, pennants[(i + baseY) % pennants.length]);
+    }
+  }
+  // Foreground confetti dots along the bottom edge, seeded per scene.
+  const fg = seededRandom(level.name.length * 331 + 7);
+  for (let i = 0; i < 70; i++) {
+    circle(ctx, fg() * 600, 566 + fg() * 30, 2.5 + fg() * 3.5, pennants[i % pennants.length]);
+  }
+  if (level.theme === "snow") {
+    for (let i = 0; i < 130; i++) {
+      circle(ctx, fg() * 600, fg() * 600, 2 + fg() * 3.4, "rgba(255,255,255,0.85)");
+    }
+  }
+  if (level.theme === "desert") {
+    ctx.strokeStyle = "rgba(160,100,40,0.5)";
+    ctx.lineWidth = 4;
+    for (let row = 0; row < 4; row++) {
+      const y = level.groundLine + 34 + row * 42;
+      ctx.beginPath();
+      for (let x = 0; x <= 600; x += 24) {
+        const yy = y + Math.sin(x * 0.04 + row * 1.7) * 7;
+        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    // Oasis pond in front of the palms.
+    ctx.fillStyle = "#48cae4";
+    ctx.beginPath();
+    ctx.ellipse(300, 470, 118, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
   if (level.theme === "market" || level.theme === "bakery" || level.theme === "city") {
     ctx.strokeStyle = "rgba(0,0,0,0.18)";
     ctx.lineWidth = 3;
@@ -548,6 +597,76 @@ const PAINTERS = {
     ctx.moveTo(o.x - o.size * 0.85, o.y + o.size * 0.72);
     ctx.lineTo(o.x + o.size * 0.85, o.y + o.size * 0.72);
     ctx.stroke();
+  },
+  snowman(ctx, o) {
+    circle(ctx, o.x, o.y + o.size * 0.42, o.size * 0.58, "#ffffff");
+    outline(ctx, 3);
+    circle(ctx, o.x, o.y - o.size * 0.38, o.size * 0.42, "#ffffff");
+    outline(ctx, 3);
+    roundedRect(ctx, o.x - o.size * 0.42, o.y - o.size * 0.92, o.size * 0.84, o.size * 0.2, 5, "#24304d");
+    roundedRect(ctx, o.x - o.size * 0.28, o.y - o.size * 1.3, o.size * 0.56, o.size * 0.44, 5, "#24304d");
+    roundedRect(ctx, o.x - o.size * 0.28, o.y - o.size * 0.98, o.size * 0.56, o.size * 0.14, 4, o.colour);
+    // Scarf in the object's colour: the seeded difference recolours it.
+    roundedRect(ctx, o.x - o.size * 0.4, o.y - o.size * 0.08, o.size * 0.8, o.size * 0.2, 8, o.colour);
+    roundedRect(ctx, o.x + o.size * 0.14, o.y + o.size * 0.08, o.size * 0.22, o.size * 0.52, 7, o.colour);
+    circle(ctx, o.x - o.size * 0.15, o.y - o.size * 0.46, 3.6, "#24304d");
+    circle(ctx, o.x + o.size * 0.15, o.y - o.size * 0.46, 3.6, "#24304d");
+    triangle(ctx, o.x, o.y - o.size * 0.38, o.x, o.y - o.size * 0.26, o.x + o.size * 0.34, o.y - o.size * 0.32, "#e2703a");
+    circle(ctx, o.x, o.y + o.size * 0.34, 4.5, "#24304d");
+    circle(ctx, o.x, o.y + o.size * 0.58, 4.5, "#24304d");
+    ctx.strokeStyle = "#6f4518";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(o.x - o.size * 0.5, o.y + o.size * 0.2);
+    ctx.lineTo(o.x - o.size * 0.95, o.y - o.size * 0.22);
+    ctx.moveTo(o.x + o.size * 0.5, o.y + o.size * 0.2);
+    ctx.lineTo(o.x + o.size * 0.95, o.y - o.size * 0.3);
+    ctx.stroke();
+  },
+  gift(ctx, o) {
+    roundedRect(ctx, o.x - o.size * 0.62, o.y - o.size * 0.3, o.size * 1.24, o.size * 0.95, 6, o.colour);
+    outline(ctx, 3);
+    roundedRect(ctx, o.x - o.size * 0.72, o.y - o.size * 0.62, o.size * 1.44, o.size * 0.36, 6, o.colour);
+    outline(ctx, 3);
+    ctx.fillStyle = "#ffd166";
+    ctx.fillRect(o.x - o.size * 0.13, o.y - o.size * 0.62, o.size * 0.26, o.size * 1.27);
+    circle(ctx, o.x - o.size * 0.24, o.y - o.size * 0.78, o.size * 0.2, "#ffd166");
+    circle(ctx, o.x + o.size * 0.24, o.y - o.size * 0.78, o.size * 0.2, "#ffd166");
+    circle(ctx, o.x, o.y - o.size * 0.72, o.size * 0.14, "#e2703a");
+  },
+  cactus(ctx, o) {
+    ctx.fillStyle = o.colour;
+    roundedRect(ctx, o.x - o.size * 0.26, o.y - o.size * 0.95, o.size * 0.52, o.size * 1.9, o.size * 0.26, o.colour);
+    outline(ctx, 3);
+    roundedRect(ctx, o.x - o.size * 0.78, o.y - o.size * 0.5, o.size * 0.34, o.size * 0.78, o.size * 0.17, o.colour);
+    roundedRect(ctx, o.x + o.size * 0.44, o.y - o.size * 0.72, o.size * 0.34, o.size * 0.92, o.size * 0.17, o.colour);
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 3;
+    for (const dx of [-0.12, 0.12]) {
+      ctx.beginPath();
+      ctx.moveTo(o.x + dx * o.size, o.y - o.size * 0.8);
+      ctx.lineTo(o.x + dx * o.size, o.y + o.size * 0.8);
+      ctx.stroke();
+    }
+    circle(ctx, o.x, o.y - o.size * 1.02, o.size * 0.2, "#ff70a6");
+    circle(ctx, o.x, o.y - o.size * 1.02, o.size * 0.09, "#ffd166");
+  },
+  pyramid(ctx, o) {
+    triangle(ctx, o.x - o.size, o.y + o.size * 0.72, o.x + o.size, o.y + o.size * 0.72, o.x, o.y - o.size * 0.85, o.colour);
+    outline(ctx, 3);
+    triangle(ctx, o.x, o.y - o.size * 0.85, o.x + o.size, o.y + o.size * 0.72, o.x, o.y + o.size * 0.72, "rgba(120,70,30,0.35)");
+    ctx.strokeStyle = "rgba(120,70,30,0.55)";
+    ctx.lineWidth = 3;
+    for (let row = 1; row <= 3; row++) {
+      const y = o.y - o.size * 0.85 + row * o.size * 0.4;
+      const half = o.size * (row * 0.26);
+      ctx.beginPath();
+      ctx.moveTo(o.x - half, y);
+      ctx.lineTo(o.x + half, y);
+      ctx.stroke();
+    }
+    triangle(ctx, o.x - o.size * 0.16, o.y + o.size * 0.72, o.x + o.size * 0.16, o.y + o.size * 0.72, o.x, o.y + o.size * 0.28, "#5a3a22");
   },
 };
 
