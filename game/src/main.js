@@ -2,8 +2,9 @@
 // Two near-identical painted pictures sit side by side. Click either
 // picture where they differ: a ring marks the find on BOTH panels, the
 // REMAINING counter drops, and the combo climbs. Wrong clicks cost time.
-// Eight scenes, 11-12 differences each, hints, stars, combos, a daily
-// challenge with a day streak, a level map and synthesized chimes.
+// Ten scenes, 13-14 differences each, hints, stars, combos, a daily
+// challenge with a day streak, a level map, a 75-second Blitz
+// time-attack, a magnifier lens, achievement badges and chimes.
 
 import { LEVELS, differencePoint } from "./level-catalog.js";
 import { paintScenePanel } from "./scene-painter.js";
@@ -49,6 +50,11 @@ const game = {
   streak: 0,
   lastDailyDay: "",
   dailyMode: false,
+  blitzMode: false,
+  magnifier: true,
+  mouse: null,
+  lifetimeFound: 0,
+  scenesCleared: 0,
   winStars: 0,
   timeBonus: 0,
   lastTickSecond: -1,
@@ -69,6 +75,8 @@ function loadProgress() {
       game.unlocked = Math.min(LEVELS.length, Math.max(1, saved.unlocked));
     }
     if (typeof saved.streak === "number") game.streak = Math.max(0, saved.streak);
+    if (typeof saved.lifetimeFound === "number") game.lifetimeFound = Math.max(0, saved.lifetimeFound);
+    if (typeof saved.scenesCleared === "number") game.scenesCleared = Math.max(0, saved.scenesCleared);
     if (typeof saved.lastDailyDay === "string") game.lastDailyDay = saved.lastDailyDay;
   } catch (err) {
     // Progress is a bonus; the game plays fine without storage.
@@ -83,6 +91,8 @@ function saveProgress() {
         stars: game.stars,
         unlocked: game.unlocked,
         streak: game.streak,
+        lifetimeFound: game.lifetimeFound,
+        scenesCleared: game.scenesCleared,
         lastDailyDay: game.lastDailyDay,
       }),
     );
@@ -124,16 +134,26 @@ function startDaily() {
   playClickTick();
 }
 
-function startLevel(index, daily = false) {
+function startBlitz() {
+  // Blitz time-attack: a random scene, 75 seconds on the clock and
+  // every find buys 8 more seconds. Combo multiplier pays double.
+  const index = Math.floor(Math.random() * LEVELS.length);
+  startLevel(index, false, true);
+  game.message = `BLITZ! ${currentLevel().name} — 75 seconds, +8s per find!`;
+  playClickTick();
+}
+
+function startLevel(index, daily = false, blitz = false) {
   game.levelIndex = index;
   game.dailyMode = daily;
+  game.blitzMode = blitz;
   game.screen = "playing";
   game.found = new Set();
   game.combo = 0;
   game.bestCombo = 0;
   game.mistakes = 0;
   game.hintsLeft = 3;
-  game.secondsLeft = currentLevel().seconds;
+  game.secondsLeft = blitz ? 75 : currentLevel().seconds;
   game.hintDiff = -1;
   game.mistakeMark = null;
   game.particles = [];
@@ -173,10 +193,13 @@ function spawnFindParticles(canvasX, canvasY) {
 function markDifference(diffIndex, panelX) {
   const level = currentLevel();
   game.found.add(diffIndex);
+  game.lifetimeFound += 1;
   game.combo += 1;
   game.bestCombo = Math.max(game.bestCombo, game.combo);
-  const gained = 100 + (game.combo - 1) * 25;
+  const multiplier = 1 + Math.min(4, Math.floor(game.combo / 3));
+  const gained = (100 + (game.combo - 1) * 25) * (game.blitzMode ? multiplier * 2 : multiplier);
   game.score += gained;
+  if (game.blitzMode) game.secondsLeft += 8;
   if (game.hintDiff === diffIndex) game.hintDiff = -1;
   const point = panelPointToCanvas(panelX, differencePoint(level, level.differences[diffIndex]));
   spawnFindParticles(point.x, point.y);
@@ -184,11 +207,12 @@ function markDifference(diffIndex, panelX) {
   if (remainingCount() === 0) {
     finishLevel();
   } else {
-    game.message = `Found it! +${gained}  ·  combo x${game.combo}  ·  ${remainingCount()} still hiding…`;
+    game.message = `Found it! +${gained}${game.blitzMode ? " · +8s" : ""}  ·  combo x${game.combo}  ·  ${remainingCount()} still hiding…`;
   }
 }
 
 function finishLevel() {
+  game.scenesCleared += 1;
   game.timeBonus = Math.ceil(game.secondsLeft) * 5;
   game.score += game.timeBonus;
   let stars = 1;
@@ -292,19 +316,21 @@ function drawHudPill(x, w, label, value, accent) {
 function drawTopHud(now) {
   roundedRect(12, 10, 1256, 88, 18, "rgba(10,18,40,0.92)");
   drawText("TWINLIGHT HARBOR", 30, 34, 27, "#ffd166");
-  const modeTag = game.dailyMode ? "DAILY CHALLENGE · " : "";
+  const modeTag = game.blitzMode ? "⚡ BLITZ · " : game.dailyMode ? "DAILY CHALLENGE · " : "";
   drawText(`${modeTag}${currentLevel().name.toUpperCase()}`, 30, 62, 15, "#cfe3ff");
   drawText(`★ ${totalStars()}/${LEVELS.length * 3}   🔥 ${game.streak} DAY STREAK`, 30, 84, 14, "#ffd166");
   const level = currentLevel();
-  let x = 372;
+  let x = 330;
+  const multiplier = 1 + Math.min(4, Math.floor(game.combo / 3));
   const pills = [
-    [`LEVEL`, `${game.levelIndex + 1}/${LEVELS.length}`, 96, false],
-    [`FOUND`, `${game.found.size}/${level.differences.length}`, 108, false],
-    [`REMAINING`, `${remainingCount()}`, 138, true],
-    [`TIME`, formatTime(game.secondsLeft), 104, false],
-    [`SCORE`, `${game.score}`, 118, false],
-    [`HINTS`, `${game.hintsLeft}`, 88, false],
-    [`MISTAKES`, `${game.mistakes}`, 118, false],
+    [`LEVEL`, `${game.levelIndex + 1}/${LEVELS.length}`, 84, false],
+    [`FOUND`, `${game.found.size}/${level.differences.length}`, 96, false],
+    [`REMAINING`, `${remainingCount()}`, 132, true],
+    [`TIME`, formatTime(game.secondsLeft), 96, false],
+    [`SCORE`, `${game.score}`, 112, false],
+    [`COMBO · PTS`, `x${game.combo} · ${multiplier}x`, 142, game.combo >= 3],
+    [`HINTS`, `${game.hintsLeft}`, 76, false],
+    [`MISTAKES`, `${game.mistakes}`, 108, false],
   ];
   for (const [label, value, w, accent] of pills) {
     const danger = label === "TIME" && game.secondsLeft <= 20 && game.screen === "playing";
@@ -312,7 +338,7 @@ function drawTopHud(now) {
     x += w + 10;
   }
   // Found-progress bar under the pills: fills green as differences fall.
-  const barX = 372;
+  const barX = 330;
   const barW = x - 10 - barX;
   roundedRect(barX, 88, barW, 8, 4, "rgba(255,255,255,0.16)");
   const frac = level.differences.length ? game.found.size / level.differences.length : 0;
@@ -368,6 +394,60 @@ function drawFoundMarkers(now) {
   }
 }
 
+function drawMagnifier() {
+  // A 2.2x lens follows the pointer over either picture, repainting
+  // that twin enlarged inside a brass ring. Toggle with M.
+  if (!game.magnifier || !game.mouse || game.screen !== "playing") return;
+  const { x, y } = game.mouse;
+  let panelX = null;
+  let variant = "left";
+  if (x >= LEFT_X && x <= LEFT_X + PANEL_W) { panelX = LEFT_X; variant = "left"; }
+  if (x >= RIGHT_X && x <= RIGHT_X + PANEL_W) { panelX = RIGHT_X; variant = "right"; }
+  if (panelX === null || y < PANEL_Y || y > PANEL_Y + PANEL_H) return;
+  const zoom = 2.2;
+  const sceneX = ((x - panelX) / PANEL_W) * 600;
+  const sceneY = ((y - PANEL_Y) / PANEL_H) * 600;
+  const lensR = 96;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(x, y, lensR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, lensR - 4, 0, Math.PI * 2);
+  ctx.clip();
+  paintScenePanel(
+    ctx, currentLevel(), variant,
+    x - (sceneX / 600) * PANEL_W * zoom,
+    y - (sceneY / 600) * PANEL_H * zoom,
+    PANEL_W * zoom, PANEL_H * zoom,
+  );
+  ctx.restore();
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(x, y, lensR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "#14213d";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(x, y, lensR + 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 13;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x + lensR * 0.72, y + lensR * 0.72);
+  ctx.lineTo(x + lensR * 1.12, y + lensR * 1.12);
+  ctx.stroke();
+  roundedRect(x - 52, y - lensR - 36, 104, 30, 15, "#ffd166");
+  drawText("🔍 2.2x ZOOM", x, y - lensR - 20, 15, "#3a2a08", "center");
+}
+
 function drawPanels(now) {
   const shaking = now < game.shakeUntil;
   const shakeX = shaking ? Math.sin(now / 22) * 7 : 0;
@@ -407,6 +487,7 @@ function drawPanels(now) {
   ctx.stroke();
   drawText("VS", 640, PANEL_Y + PANEL_H / 2 + 1, 20, "#14213d", "center");
   drawFoundMarkers(now);
+  drawMagnifier();
   if (game.mistakeMark && now < game.mistakeMark.until) {
     const { x, y } = game.mistakeMark;
     ctx.strokeStyle = "#ef476f";
@@ -461,24 +542,26 @@ function addButton(x, y, w, h, label, action, fill = "#2a9d8f", textColour = "#f
 
 function drawBottomBar() {
   roundedRect(12, 706, 1256, 84, 18, "rgba(10,18,40,0.92)");
-  addButton(28, 724, 150, 48, `💡 HINT (${game.hintsLeft})`, useHint, game.hintsLeft > 0 ? "#e2703a" : "#5a6478");
-  addButton(188, 724, 140, 48, "☰ LEVELS", () => { game.screen = "levels"; playClickTick(); }, "#4361ee");
-  addButton(338, 724, 150, 48, dailyDoneToday() ? "📅 DAILY ✓" : "📅 DAILY", startDaily, "#06a37c");
-  addButton(498, 724, 140, 48, "↻ RESTART", () => { startLevel(game.levelIndex, game.dailyMode); playClickTick(); }, "#6a4c93");
-  drawText(game.message, 656, 736, 19, "#ffffff");
+  addButton(24, 724, 132, 48, `💡 HINT (${game.hintsLeft})`, useHint, game.hintsLeft > 0 ? "#e2703a" : "#5a6478");
+  addButton(164, 724, 122, 48, "☰ LEVELS", () => { game.screen = "levels"; playClickTick(); }, "#4361ee");
+  addButton(294, 724, 122, 48, dailyDoneToday() ? "📅 DAILY ✓" : "📅 DAILY", startDaily, "#06a37c");
+  addButton(424, 724, 122, 48, "⚡ BLITZ", startBlitz, "#f72585");
+  addButton(554, 724, 122, 48, "🏆 BADGES", () => { game.screen = "badges"; playClickTick(); }, "#e9a13b");
+  addButton(684, 724, 110, 48, "↻ AGAIN", () => { startLevel(game.levelIndex, game.dailyMode, game.blitzMode); playClickTick(); }, "#6a4c93");
+  drawText(game.message, 812, 736, 18, "#ffffff");
   const level = currentLevel();
   for (let i = 0; i < level.differences.length; i++) {
     ctx.fillStyle = game.found.has(i) ? "#06d6a0" : "rgba(255,255,255,0.28)";
     ctx.beginPath();
-    ctx.arc(668 + i * 28, 766, 10, 0, Math.PI * 2);
+    ctx.arc(826 + i * 25, 766, 9.5, 0, Math.PI * 2);
     ctx.fill();
-    if (game.found.has(i)) drawText("✓", 668 + i * 28, 767, 13, "#07332a", "center");
+    if (game.found.has(i)) drawText("✓", 826 + i * 25, 767, 12, "#07332a", "center");
   }
   if (game.combo >= 2) {
-    drawText(`COMBO x${game.combo} 🔥`, 668 + level.differences.length * 28 + 14, 766, 19, "#ffd166");
+    drawText(`🔥 x${game.combo}`, 826 + level.differences.length * 25 + 8, 766, 18, "#ffd166");
   }
   if (game.combo < 2) {
-    drawText("H = hint · D = daily · Esc = levels", 1252, 766, 15, "#9fb6dd", "right", "normal");
+    drawText("T = blitz · M = zoom · B = badges", 1252, 766, 15, "#9fb6dd", "right", "normal");
   }
 }
 
@@ -506,7 +589,7 @@ function drawLevelSelect() {
   drawBackground();
   drawText("TWINLIGHT HARBOR", 640, 52, 42, "#ffd166", "center");
   drawText(
-    `Eight painted scenes · 11-12 differences each · ★ ${totalStars()}/${LEVELS.length * 3} earned · 🔥 ${game.streak} day streak`,
+    `Ten painted scenes · 13-14 differences each · ★ ${totalStars()}/${LEVELS.length * 3} earned · 🔥 ${game.streak} day streak · ⚡ Blitz · 🏆 Badges`,
     640, 90, 19, "#cfe3ff", "center", "normal",
   );
   // Daily challenge banner: today's scene, streak reward, one tap in.
@@ -520,45 +603,103 @@ function drawLevelSelect() {
   );
   buttons.push({ x: 286, y: 108, w: 708, h: 52, action: startDaily });
   LEVELS.forEach((level, i) => {
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const x = 36 + col * 308;
+    const col = i % 5;
+    const row = Math.floor(i / 5);
+    const x = 24 + col * 250;
     const y = 176 + row * 262;
     const locked = i + 1 > game.unlocked;
     const isDaily = i === dailyLevelIndex();
-    roundedRect(x, y, 288, 238, 18, locked ? "#26304d" : "#ffffff");
+    roundedRect(x, y, 234, 238, 18, locked ? "#26304d" : "#ffffff");
     if (isDaily) {
       ctx.strokeStyle = "#ffd166";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.roundRect(x, y, 288, 238, 18);
+      ctx.roundRect(x, y, 234, 238, 18);
       ctx.stroke();
     }
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x + 9, y + 9, 270, 142, 12);
+    ctx.roundRect(x + 8, y + 8, 218, 140, 12);
     ctx.clip();
-    paintScenePanel(ctx, level, "left", x + 9, y + 9, 270, 142);
+    paintScenePanel(ctx, level, "left", x + 8, y + 8, 218, 140);
     if (locked) {
       ctx.fillStyle = "rgba(10,16,36,0.62)";
-      ctx.fillRect(x + 9, y + 9, 270, 142);
+      ctx.fillRect(x + 8, y + 8, 218, 140);
     }
     ctx.restore();
     if (isDaily) {
-      roundedRect(x + 16, y + 16, 92, 28, 14, "#e2703a");
-      drawText("📅 DAILY", x + 62, y + 31, 15, "#ffffff", "center");
+      roundedRect(x + 14, y + 14, 92, 28, 14, "#e2703a");
+      drawText("📅 DAILY", x + 60, y + 29, 15, "#ffffff", "center");
     }
-    drawText(`LEVEL ${i + 1} · ${level.name.toUpperCase()}`, x + 16, y + 176, 17, locked ? "#8ea3c8" : "#14213d");
+    if (i >= 8) {
+      roundedRect(x + 140, y + 14, 80, 28, 14, "#f72585");
+      drawText("✨ NEW", x + 180, y + 29, 15, "#ffffff", "center");
+    }
+    drawText(`${i + 1}. ${level.name.toUpperCase()}`, x + 14, y + 172, 16, locked ? "#8ea3c8" : "#14213d");
     drawText(
-      locked ? "🔒 Locked" : `${level.differences.length} differences · ${formatTime(level.seconds)}`,
-      x + 16, y + 204, 15, locked ? "#8ea3c8" : "#4a5a7a", "left", "normal",
+      locked ? "🔒 Locked" : `${level.differences.length} diffs · ${formatTime(level.seconds)}`,
+      x + 14, y + 198, 14, locked ? "#8ea3c8" : "#4a5a7a", "left", "normal",
     );
-    drawStars(x + 238, y + 204, game.stars[i], 12);
+    drawStars(x + 180, y + 198, game.stars[i], 11);
+    drawText(
+      locked ? "Clear the scene before it" : game.stars[i] === 3 ? "★★★ PERFECTED" : "Tap to hunt ▶",
+      x + 14, y + 222, 13, locked ? "#8ea3c8" : "#06a37c",
+    );
     if (!locked) {
-      buttons.push({ x, y, w: 288, h: 238, action: () => { startLevel(i); playClickTick(); } });
+      buttons.push({ x, y, w: 234, h: 238, action: () => { startLevel(i); playClickTick(); } });
     }
   });
   drawText("Wrong clicks cost 5 seconds · hints pulse an amber ring · combos multiply your score · D = daily", 640, 736, 17, "#9fb6dd", "center", "normal");
+}
+
+function achievementList() {
+  return [
+    ["👁️", "FIRST FIND", "Spot your first difference", game.lifetimeFound >= 1, `${Math.min(game.lifetimeFound, 1)}/1`],
+    ["🔎", "SHARP EYES", "Find 50 differences in total", game.lifetimeFound >= 50, `${Math.min(game.lifetimeFound, 50)}/50`],
+    ["🦅", "EAGLE EYE", "Find 140 differences in total", game.lifetimeFound >= 140, `${Math.min(game.lifetimeFound, 140)}/140`],
+    ["🔥", "COMBO x9", "Chain nine finds in a row", game.bestCombo >= 9, `${Math.min(game.bestCombo, 9)}/9`],
+    ["⭐", "STAR HUNTER", "Earn 15 stars across scenes", totalStars() >= 15, `${Math.min(totalStars(), 15)}/15`],
+    ["🌟", "CONSTELLATION", "Earn all 30 stars", totalStars() >= 30, `${totalStars()}/30`],
+    ["📅", "DAILY DEVOTEE", "Hold a 5-day daily streak", game.streak >= 5, `${Math.min(game.streak, 5)}/5`],
+    ["🏆", "HARBOR MASTER", "Clear 10 scenes", game.scenesCleared >= 10, `${Math.min(game.scenesCleared, 10)}/10`],
+  ];
+}
+
+function drawBadges() {
+  drawBackground();
+  drawText("🏆 ACHIEVEMENTS", 640, 56, 44, "#ffd166", "center");
+  const badges = achievementList();
+  const earned = badges.filter((b) => b[3]).length;
+  drawText(
+    `${earned}/${badges.length} badges earned · ${game.lifetimeFound} differences found · ${game.scenesCleared} scenes cleared · ★ ${totalStars()}/30 · 🔥 ${game.streak} day streak`,
+    640, 96, 19, "#cfe3ff", "center", "normal",
+  );
+  badges.forEach(([icon, name, desc, got, progress], i) => {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const x = 36 + col * 308;
+    const y = 128 + row * 252;
+    roundedRect(x, y, 288, 224, 20, got ? "#fff7dd" : "#26304d");
+    if (got) {
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 288, 224, 20);
+      ctx.stroke();
+    }
+    ctx.fillStyle = got ? "#ffd166" : "rgba(255,255,255,0.14)";
+    ctx.beginPath();
+    ctx.arc(x + 144, y + 66, 44, 0, Math.PI * 2);
+    ctx.fill();
+    drawText(got ? icon : "🔒", x + 144, y + 68, 42, "#14213d", "center");
+    drawText(name, x + 144, y + 136, 20, got ? "#14213d" : "#8ea3c8", "center");
+    drawText(desc, x + 144, y + 164, 15, got ? "#4a5a7a" : "#8ea3c8", "center", "normal");
+    roundedRect(x + 44, y + 184, 200, 26, 13, got ? "#06d6a0" : "rgba(255,255,255,0.16)");
+    drawText(got ? `✓ EARNED · ${progress}` : progress, x + 144, y + 198, 15, got ? "#07332a" : "#cfe3ff", "center");
+  });
+  addButton(470, 656, 160, 54, "☰ LEVELS", () => { game.screen = "levels"; playClickTick(); }, "#4361ee");
+  addButton(650, 656, 160, 54, "⚡ BLITZ", startBlitz, "#f72585");
+  drawText("Esc = levels · T = blitz · M = magnifier", 640, 748, 16, "#9fb6dd", "center", "normal");
 }
 
 function drawEndCard(isWin) {
@@ -579,10 +720,12 @@ function drawEndCard(isWin) {
     drawText(`${currentLevel().name} — all ${currentLevel().differences.length} differences found`, 640, y + 100, 19, "#cfe3ff", "center", "normal");
     drawStars(640, y + 162, game.winStars, 36);
     drawText(`TIME BONUS +${game.timeBonus}   ·   BEST COMBO x${game.bestCombo}`, 640, y + 224, 19, "#ffffff", "center");
+    drawText(`SCORE ${game.score}   ·   MISTAKES ${game.mistakes}   ·   TIME LEFT ${formatTime(game.secondsLeft)}`, 640, y + 252, 19, "#9fb6dd", "center");
     if (game.dailyMode) {
-      drawText(`📅 DAILY CLEARED +500 · 🔥 ${game.streak} DAY STREAK`, 640, y + 286, 19, "#ffd166", "center");
+      drawText(`📅 DAILY CLEARED +500 · 🔥 ${game.streak} DAY STREAK`, 640, y + 280, 19, "#ffd166", "center");
     }
-    drawText(`SCORE ${game.score}   ·   MISTAKES ${game.mistakes}   ·   TIME LEFT ${formatTime(game.secondsLeft)}`, 640, y + 256, 19, "#9fb6dd", "center");
+    const earnedBadges = achievementList().filter((b) => b[3]).length;
+    drawText(`🏆 BADGES ${earnedBadges}/8   ·   ★ ${totalStars()}/30 TOTAL`, 640, y + 304, 18, "#ffd166", "center");
   } else {
     drawText("TIME'S UP!", 640, y + 58, 42, "#ef476f", "center");
     drawText(`${remainingCount()} differences were still hiding in ${currentLevel().name}.`, 640, y + 104, 19, "#cfe3ff", "center", "normal");
@@ -614,6 +757,7 @@ function render(now) {
   drawPanels(now);
   drawBottomBar();
   if (game.screen === "levels") drawLevelSelect();
+  if (game.screen === "badges") drawBadges();
   if (game.screen === "win") drawEndCard(true);
   if (game.screen === "timeup") drawEndCard(false);
 }
@@ -655,6 +799,10 @@ function canvasCoordinates(event) {
   };
 }
 
+canvas.addEventListener("pointermove", (event) => {
+  game.mouse = canvasCoordinates(event);
+});
+
 canvas.addEventListener("pointerdown", (event) => {
   const { x, y } = canvasCoordinates(event);
   for (let i = buttons.length - 1; i >= 0; i--) {
@@ -672,10 +820,13 @@ window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (key === "h") useHint();
   else if (key === "d") startDaily();
+  else if (key === "t") startBlitz();
+  else if (key === "b") game.screen = "badges";
+  else if (key === "m") game.magnifier = !game.magnifier;
   else if (key === "r" && game.screen !== "levels") startLevel(game.levelIndex, game.dailyMode);
   else if (key === "escape") game.screen = "levels";
-  else if (key >= "1" && key <= "8") {
-    const index = Number(key) - 1;
+  else if (key >= "0" && key <= "9") {
+    const index = key === "0" ? 9 : Number(key) - 1;
     if (index + 1 <= game.unlocked) startLevel(index);
   } else if (key.startsWith("arrow")) {
     event.preventDefault();
@@ -708,49 +859,69 @@ function poseForScreenshot() {
   if (!shotMode) return;
   if (shotMode === "cover") {
     startLevel(0, true);
-    game.found = new Set([0, 1, 3, 5, 6, 7, 9]);
-    game.score = 2850;
-    game.combo = 7;
-    game.bestCombo = 7;
+    game.found = new Set([0, 1, 3, 5, 6, 7, 9, 10, 11]);
+    game.score = 5940;
+    game.combo = 9;
+    game.bestCombo = 9;
     game.mistakes = 1;
     game.hintsLeft = 2;
     game.secondsLeft = 96;
     game.streak = 5;
-    game.stars = [3, 2, 3, 1, 0, 0, 0, 0];
-    game.unlocked = 5;
-    game.message = "Found it! +250 · combo x7 · 4 still hiding…";
+    game.lifetimeFound = 87;
+    game.scenesCleared = 7;
+    game.stars = [3, 2, 3, 3, 2, 1, 3, 2, 0, 0];
+    game.unlocked = 9;
+    game.mouse = { x: 895, y: 525 };
+    game.message = "Found it! +700 · combo x9 · 4 still hiding…";
   } else if (shotMode === "levels") {
-    game.unlocked = 7;
-    game.stars = [3, 2, 3, 3, 2, 1, 0, 0];
+    game.unlocked = 10;
+    game.stars = [3, 2, 3, 3, 2, 1, 3, 2, 3, 0];
     game.streak = 5;
+    game.lifetimeFound = 112;
+    game.scenesCleared = 9;
     game.screen = "levels";
-    game.score = 9200;
+    game.score = 18400;
   } else if (shotMode === "hint") {
-    startLevel(6);
-    game.found = new Set([2, 4, 6, 7]);
-    game.score = 1680;
-    game.combo = 4;
-    game.bestCombo = 4;
-    game.mistakes = 2;
+    startLevel(8, false, true);
+    game.found = new Set([1, 2, 4, 6, 8, 10]);
+    game.score = 4320;
+    game.combo = 6;
+    game.bestCombo = 6;
+    game.mistakes = 1;
     game.hintsLeft = 1;
-    game.secondsLeft = 88;
+    game.secondsLeft = 58;
     game.streak = 5;
-    game.stars = [3, 2, 3, 3, 2, 1, 0, 0];
+    game.lifetimeFound = 96;
+    game.scenesCleared = 8;
+    game.stars = [3, 2, 3, 3, 2, 1, 3, 2, 0, 0];
+    game.unlocked = 10;
     game.hintDiff = 5;
-    game.message = "Hint: follow the pulsing amber ring!";
-  } else if (shotMode === "win") {
-    startLevel(7, true);
-    game.found = new Set(currentLevel().differences.map((d, i) => i));
-    game.score = 4860;
-    game.combo = 12;
+    game.mouse = { x: 185, y: 395 };
+    game.message = "BLITZ +8s per find · hint ring pulsing!";
+  } else if (shotMode === "badges") {
+    game.unlocked = 10;
+    game.stars = [3, 2, 3, 3, 2, 1, 3, 2, 3, 3];
+    game.streak = 6;
+    game.lifetimeFound = 148;
+    game.scenesCleared = 11;
     game.bestCombo = 12;
+    game.screen = "badges";
+  } else if (shotMode === "win") {
+    startLevel(9, true);
+    game.found = new Set(currentLevel().differences.map((d, i) => i));
+    game.score = 7820;
+    game.combo = 14;
+    game.bestCombo = 14;
     game.mistakes = 1;
     game.hintsLeft = 2;
     game.secondsLeft = 71;
     game.timeBonus = 355;
     game.winStars = 3;
     game.streak = 6;
-    game.stars = [3, 2, 3, 3, 2, 1, 3, 3];
+    game.lifetimeFound = 148;
+    game.scenesCleared = 11;
+    game.stars = [3, 2, 3, 3, 2, 1, 3, 2, 3, 3];
+    game.unlocked = 10;
     game.screen = "win";
     game.message = "Every difference found!";
   }

@@ -1,5 +1,5 @@
-// Level catalog: eight hand-placed picture scenes, each packed with
-// 30+ painted details and 11-12 seeded differences. Each object is
+// Level catalog: ten hand-placed picture scenes, each packed with
+// 30+ painted details and 13-14 seeded differences. Each object is
 // [kind, x, y, size, colour] in 600x600 panel space. A difference mutates
 // one object in the right-hand picture only: recolour it, remove it, add
 // an extra one, resize it, or flip its pattern.
@@ -446,6 +446,99 @@ export const LEVELS = [
     ],
   },
 ];
+
+// V3 expansion: every original scene gains two more seeded changes,
+// taking the hunt to 13-14 differences per picture.
+const EXTRA_DIFFERENCES = [
+  [{ index: 30, kind: "colour", to: "#06d6a0" }, { index: 31, kind: "missing" }],
+  [{ index: 29, kind: "colour", to: "#ffd166" }, { index: 30, kind: "missing" }],
+  [{ index: 27, kind: "colour", to: "#ffd166" }, { index: 29, kind: "missing" }],
+  [{ index: 27, kind: "colour", to: "#ef476f" }, { index: 29, kind: "colour", to: "#06d6a0" }],
+  [{ index: 27, kind: "colour", to: "#4361ee" }, { index: 29, kind: "missing" }],
+  [{ index: 27, kind: "colour", to: "#ef476f" }, { index: 30, kind: "size", factor: 1.8 }],
+  [{ index: 26, kind: "colour", to: "#4361ee" }, { index: 29, kind: "size", factor: 1.8 }],
+  [{ index: 27, kind: "missing" }, { index: 29, kind: "colour", to: "#06d6a0" }],
+];
+EXTRA_DIFFERENCES.forEach((extra, i) => LEVELS[i].differences.push(...extra));
+
+// Two brand-new V3 scenes, denser than ever: a carnival pier at dusk
+// and an aurora cabin under ribbons of green light.
+LEVELS.push(
+  {
+    name: "Carnival Pier",
+    theme: "harbor",
+    seconds: 180,
+    sky: ["#3a0ca3", "#7209b7", "#f72585"],
+    ground: "#118ab2",
+    groundLine: 430,
+    objects: [
+      obj("moon", 84, 78, 40, "#fefae0"), obj("star", 210, 52, 13, "#fff3b0"),
+      obj("star", 390, 44, 12, "#fff3b0"), obj("star", 530, 70, 13, "#fff3b0"),
+      obj("stall", 110, 356, 84, "#ef476f"), obj("stall", 300, 348, 92, "#ffd166"),
+      obj("stall", 492, 356, 84, "#06d6a0"), obj("lantern", 70, 190, 19, "#ffd166"),
+      obj("lantern", 190, 168, 19, "#ef476f"), obj("lantern", 310, 190, 19, "#06d6a0"),
+      obj("lantern", 430, 168, 19, "#ffd166"), obj("lantern", 545, 190, 19, "#c77dff"),
+      obj("balloon", 150, 262, 25, "#f72585"), obj("balloon", 452, 258, 25, "#ffd166"),
+      obj("balloon", 300, 238, 22, "#4361ee"), obj("cake", 110, 472, 38, "#c77dff"),
+      obj("cake", 492, 472, 38, "#ef476f"), obj("gift", 300, 486, 36, "#06d6a0"),
+      obj("cat", 196, 540, 26, "#222222"), obj("cat", 410, 540, 25, "#f4a261"),
+      obj("barrel", 52, 528, 30, "#9c6644"), obj("barrel", 552, 528, 30, "#7f5539"),
+      obj("umbrella", 210, 448, 46, "#4361ee"), obj("umbrella", 396, 448, 46, "#e63946"),
+      obj("sign", 300, 292, 30, "#8d5a2b"), obj("flower", 84, 566, 17, "#ff70a6"),
+      obj("flower", 300, 562, 17, "#ffd670"), obj("flower", 520, 566, 17, "#90e0ef"),
+      obj("boat", 150, 540, 44, "#ffd166"), obj("boat", 462, 542, 44, "#ef476f"),
+      obj("bird", 250, 118, 16, "#ffffff"), obj("bird", 470, 122, 15, "#ffffff"),
+      obj("flag", 110, 286, 20, "#06d6a0"), obj("flag", 492, 286, 20, "#ffd166"),
+      obj("shell", 250, 520, 19, "#ffb4a2"), obj("fish", 356, 522, 19, "#90e0ef"),
+    ],
+    differences: [
+      { index: 0, kind: "pattern" }, { index: 4, kind: "pattern" },
+      { index: 5, kind: "colour", to: "#4361ee" }, { index: 8, kind: "colour", to: "#06d6a0" },
+      { index: 12, kind: "size", factor: 1.5 }, { index: 15, kind: "colour", to: "#ffd166" },
+      { index: 17, kind: "colour", to: "#ef476f" }, { index: 18, kind: "colour", to: "#f1fa8c" },
+      { index: 22, kind: "pattern" }, { index: 24, kind: "missing" },
+      { index: 26, kind: "missing" }, { index: 28, kind: "colour", to: "#06d6a0" },
+      { index: 30, kind: "missing" }, { index: 33, kind: "colour", to: "#ef476f" },
+    ],
+  },
+  {
+    name: "Aurora Cabin",
+    theme: "snow",
+    seconds: 180,
+    sky: ["#03045e", "#0077b6", "#06d6a0"],
+    ground: "#e0fbfc",
+    groundLine: 446,
+    objects: [
+      obj("moon", 516, 80, 42, "#fefae0"), obj("star", 80, 56, 13, "#fff3b0"),
+      obj("star", 220, 44, 12, "#fff3b0"), obj("star", 370, 66, 13, "#fff3b0"),
+      obj("house", 300, 336, 108, "#e63946"), obj("house", 96, 356, 68, "#ffd166"),
+      obj("house", 508, 356, 68, "#4361ee"), obj("tree", 52, 466, 76, "#1b4332"),
+      obj("tree", 180, 452, 62, "#2d6a4f"), obj("tree", 428, 452, 62, "#1b4332"),
+      obj("tree", 556, 466, 76, "#40916c"), obj("snowman", 214, 524, 44, "#ef476f"),
+      obj("snowman", 396, 524, 44, "#06d6a0"), obj("tent", 300, 532, 58, "#f4a261"),
+      obj("lantern", 140, 216, 19, "#ffd166"), obj("lantern", 300, 196, 19, "#ef476f"),
+      obj("lantern", 462, 216, 19, "#ffd166"), obj("gift", 92, 552, 30, "#c77dff"),
+      obj("gift", 512, 552, 30, "#ffd166"), obj("cat", 300, 568, 24, "#222222"),
+      obj("balloon", 176, 150, 22, "#ef476f"), obj("balloon", 432, 146, 22, "#ffd166"),
+      obj("bird", 300, 120, 16, "#ffffff"), obj("sign", 300, 438, 28, "#8d5a2b"),
+      obj("flower", 150, 566, 16, "#ff70a6"), obj("flower", 456, 566, 16, "#90e0ef"),
+      obj("barrel", 240, 470, 27, "#9c6644"), obj("cake", 364, 470, 30, "#c77dff"),
+      obj("umbrella", 120, 492, 40, "#4361ee"), obj("umbrella", 486, 492, 40, "#e63946"),
+      obj("cloud", 150, 104, 34, "#caf0f8"), obj("cloud", 452, 104, 32, "#caf0f8"),
+      obj("mushroom", 206, 566, 19, "#e63946"), obj("star", 300, 52, 12, "#fff3b0"),
+      obj("flag", 300, 252, 20, "#ffd166"), obj("shell", 402, 566, 18, "#ffb4a2"),
+    ],
+    differences: [
+      { index: 0, kind: "size", factor: 0.68 }, { index: 4, kind: "pattern" },
+      { index: 5, kind: "colour", to: "#06d6a0" }, { index: 8, kind: "colour", to: "#74c69d" },
+      { index: 11, kind: "colour", to: "#4361ee" }, { index: 13, kind: "pattern" },
+      { index: 15, kind: "colour", to: "#06d6a0" }, { index: 17, kind: "colour", to: "#ffd166" },
+      { index: 19, kind: "colour", to: "#f1fa8c" }, { index: 20, kind: "size", factor: 1.5 },
+      { index: 22, kind: "missing" }, { index: 24, kind: "missing" },
+      { index: 27, kind: "colour", to: "#ffd166" }, { index: 34, kind: "colour", to: "#ef476f" },
+    ],
+  },
+);
 
 export function differencePoint(level, diff) {
   const o = level.objects[diff.index];

@@ -156,6 +156,38 @@ function paintBackdrop(ctx, level) {
     ctx.lineWidth = 3;
     ctx.stroke();
   }
+  // V3 density pass: a third garland, drifting sparkle motes through
+  // the whole picture and a flower-and-grass fringe along the very
+  // bottom, identical in both twins so the hunt stays fair.
+  ctx.strokeStyle = "rgba(20,26,48,0.4)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let x = 0; x <= 600; x += 20) {
+    const y = 104 + Math.sin((x / 600) * Math.PI) * 30;
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const x = 26 + i * 50;
+    const y = 104 + Math.sin((x / 600) * Math.PI) * 30;
+    triangle(ctx, x - 11, y, x + 11, y, x, y + 24, pennants[(i + 3) % pennants.length]);
+  }
+  const motes = seededRandom(level.name.length * 733 + 19);
+  for (let i = 0; i < 110; i++) {
+    circle(ctx, motes() * 600, motes() * 600, 1.6 + motes() * 2.8, "rgba(255,255,255,0.5)");
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = 12 + i * 23 + motes() * 8;
+    ctx.strokeStyle = "rgba(27,67,50,0.75)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, 600);
+    ctx.quadraticCurveTo(x + 3, 578, x + 7, 566 + motes() * 10);
+    ctx.stroke();
+    const fy = 564 + motes() * 10;
+    circle(ctx, x + 7, fy, 5.5, pennants[i % pennants.length]);
+    circle(ctx, x + 7, fy, 2.2, "#fff3b0");
+  }
   if (level.theme === "market" || level.theme === "bakery" || level.theme === "city") {
     ctx.strokeStyle = "rgba(0,0,0,0.18)";
     ctx.lineWidth = 3;
